@@ -1,130 +1,40 @@
 <!DOCTYPE html>
-<html lang="id"><!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AR 3D Teknik Gesture System</title>
+  <title>Hologram AR Teknik - Full Background 3D</title>
+  <!-- MediaPipe Face Detection, Hands & Selfie Segmentation -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
   <style>
     * {
       margin: 0;
       padding: 0;
       box-sizing: border-box;
-      font-family: 'Segoe UI', Roboto, monospace;
+      font-family: 'Segoe UI', Roboto, sans-serif;
       user-select: none;
     }
     body {
       background-color: #000;
-      color: #e0f2fe;
       overflow: hidden;
       width: 100vw;
       height: 100vh;
     }
-    /* Kamera Full Screen sebagai Background */
-    #bgVideo {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1);
-      z-index: 1;
-      filter: brightness(0.7) contrast(1.1);
+    #inputVideo {
+      display: none;
     }
-    /* Canvas Transparan untuk HUD & Partikel 3D */
     #mainCanvas {
       position: absolute;
       top: 0;
       left: 0;
       width: 100%;
       height: 100%;
-      z-index: 2;
+      z-index: 1;
     }
-    /* Header Status Minimalis */
-    #hudHeader {
-      position: absolute;
-      top: 20px;
-      width: 100%;
-      text-align: center;
-      z-index: 4;
-      pointer-events: none;
-    }
-    #statusTitle {
-      font-size: 1.5rem;
-      letter-spacing: 4px;
-      font-weight: 800;
-      color: #38bdf8;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 15px rgba(56, 189, 248, 0.9);
-    }
-    #statusSub {
-      font-size: 1rem;
-      color: #f8fafc;
-      margin-top: 6px;
-      letter-spacing: 1px;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
-    }
-    /* Keypad PIN Virtual */
-    #pinContainer {
-      position: absolute;
-      top: 52%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      z-index: 5;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      background: rgba(2, 6, 23, 0.45);
-      border: 1.5px solid rgba(56, 189, 248, 0.6);
-      padding: 20px 30px;
-      border-radius: 22px;
-      backdrop-filter: blur(4px);
-    }
-    #pinDisplay {
-      font-size: 2.2rem;
-      letter-spacing: 14px;
-      color: #fbbf24;
-      background: rgba(0, 0, 0, 0.65);
-      padding: 8px 26px;
-      border-radius: 12px;
-      border: 1px solid rgba(251, 191, 36, 0.6);
-      margin-bottom: 16px;
-      min-width: 150px;
-      text-align: center;
-      text-shadow: 0 0 12px rgba(251, 191, 36, 0.9);
-    }
-    .keypad-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 72px);
-      gap: 12px;
-    }
-    .key-btn {
-      width: 72px;
-      height: 72px;
-      border-radius: 50%;
-      border: 2px solid rgba(56, 189, 248, 0.7);
-      background: rgba(15, 23, 42, 0.55);
-      color: #ffffff;
-      font-size: 1.6rem;
-      font-weight: bold;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: transform 0.1s, border-color 0.15s, background 0.15s;
-    }
-    .key-btn.hovered {
-      border-color: #fbbf24;
-      background: rgba(251, 191, 36, 0.4);
-      transform: scale(1.15);
-      box-shadow: 0 0 22px rgba(251, 191, 36, 0.85);
-    }
-    .key-btn.zero-btn {
-      grid-column: 2;
-    }
-    /* Layar Penutup Blur + Gelap saat gestur Metal */
+    /* Overlay penutup blur & gelap saat gestur Metal */
     #endingOverlay {
       position: absolute;
       top: 0;
@@ -135,19 +45,33 @@
       pointer-events: none;
       backdrop-filter: blur(0px);
       background-color: rgba(0, 0, 0, 0);
-      transition: backdrop-filter 2.8s ease, background-color 3.2s ease;
+      transition: backdrop-filter 2.6s ease, background-color 3s ease;
     }
     #endingOverlay.active {
-      backdrop-filter: blur(24px);
-      background-color: rgba(0, 0, 0, 0.96);
+      backdrop-filter: blur(28px);
+      background-color: rgba(0, 0, 0, 0.97);
+    }
+    #miniGuide {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      z-index: 8;
+      font-size: 0.8rem;
+      color: rgba(224, 242, 254, 0.85);
+      background: rgba(2, 6, 23, 0.5);
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      pointer-events: none;
+      backdrop-filter: blur(4px);
     }
     #resetBtn {
       position: absolute;
-      bottom: 16px;
+      bottom: 14px;
       right: 16px;
       z-index: 12;
       background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(56, 189, 248, 0.6);
+      border: 1px solid rgba(56, 189, 248, 0.5);
       color: #38bdf8;
       padding: 6px 14px;
       border-radius: 8px;
@@ -158,44 +82,18 @@
 </head>
 <body>
 
-  <video id="bgVideo" autoplay playsinline></video>
+  <video id="inputVideo" autoplay playsinline></video>
   <canvas id="mainCanvas"></canvas>
 
-  <div id="hudHeader">
-    <div id="statusTitle">SYSTEM READY</div>
-    <div id="statusSub">Angkat 1 jari telunjuk ke atas untuk memulai</div>
-  </div>
-
-  <!-- Keypad PIN Virtual -->
-  <div id="pinContainer">
-    <div id="pinHint" style="font-size: 0.85rem; color: #38bdf8; margin-bottom: 8px; font-weight: bold;">TUNJUK ANGKA 1 LALU 0</div>
-    <div id="pinDisplay">--</div>
-    <div class="keypad-grid">
-      <div class="key-btn" data-val="1">1</div>
-      <div class="key-btn" data-val="2">2</div>
-      <div class="key-btn" data-val="3">3</div>
-      <div class="key-btn" data-val="4">4</div>
-      <div class="key-btn" data-val="5">5</div>
-      <div class="key-btn" data-val="6">6</div>
-      <div class="key-btn" data-val="7">7</div>
-      <div class="key-btn" data-val="8">8</div>
-      <div class="key-btn" data-val="9">9</div>
-      <div class="key-btn zero-btn" data-val="0">0</div>
-    </div>
-  </div>
-
+  <div id="miniGuide">Arahkan wajah ke kamera...</div>
   <div id="endingOverlay"></div>
   <button id="resetBtn" onclick="resetSystem()">Reset</button>
 
   <script>
     const mainCanvas = document.getElementById('mainCanvas');
     const ctx = mainCanvas.getContext('2d');
-    const videoElement = document.getElementById('bgVideo');
-    const statusTitle = document.getElementById('statusTitle');
-    const statusSub = document.getElementById('statusSub');
-    const pinContainer = document.getElementById('pinContainer');
-    const pinDisplay = document.getElementById('pinDisplay');
-    const pinHint = document.getElementById('pinHint');
+    const videoElement = document.getElementById('inputVideo');
+    const miniGuide = document.getElementById('miniGuide');
     const endingOverlay = document.getElementById('endingOverlay');
 
     let width = mainCanvas.width = window.innerWidth;
@@ -207,1116 +105,188 @@
     });
 
     // ==========================================
-    // STATE SISTEM & GESTUR
+    // LAYER CANVAS UNTUK SEGMENTASI (ORANG DI DEPAN, HOLOGRAM DI BELAKANG)
     // ==========================================
-    // SCANNING -> PIN_ENTRY -> GREETING_TEXT -> LOGOS_3D -> ENDING
-    let appState = 'SCANNING';
-    let scanProgress = 0;
-    let confirmHold = 0;
+    const personCanvas = document.createElement('canvas');
+    const personCtx = personCanvas.getContext('2d');
 
-    let handState = {
-      active: false,
-      x: -100,
-      y: -100,
-      gesture: 'NONE'
-    };
-
-    // PIN State
-    let enteredPin = '';
-    const TARGET_PIN = '10';
-    let hoveredKey = null;
-    let hoverProgress = 0;
-    let thumbConfirmProgress = 0;
-
-    // 3D Rotation & Vortex State
-    let isVortex = false;
-    let vortexTimer = 0;
-    let rotAngleY = 0; // Sudut rotasi 3D sumbu Y
+    const holoCanvas = document.createElement('canvas');
+    const holoCtx = holoCanvas.getContext('2d');
 
     // ==========================================
-    // LOAD 3 FILE GAMBAR FORMAT .JPG
+    // LOAD & PROSES 3 LOGO JPG (HAPUS BACKGROUND PUTIH OTOMATIS)
     // ==========================================
-    function loadLogoImage(src, callback) {
+    function loadCleanLogo(src, fallbackLabel, fallbackColor) {
+      const obj = { canvas: document.createElement('canvas'), ready: false };
+      obj.canvas.width = 480;
+      obj.canvas.height = 480;
+      const c = obj.canvas.getContext('2d');
+
       const img = new Image();
       img.crossOrigin = 'Anonymous';
-      img.onload = () => callback(img, true);
-      img.onerror = () => callback(img, false);
-      img.src = src;
-      return img;
-    }
-
-    let ugmReady = false, sekolahReady = false, itbReady = false;
-    const imgUGM = loadLogoImage('ugm.jpg', (_, ok) => { ugmReady = ok; });
-    const imgSekolah = loadLogoImage('sekolah.jpg', (_, ok) => { sekolahReady = ok; });
-    const imgITB = loadLogoImage('itb.jpg', (_, ok) => { itbReady = ok; });
-
-    // ==========================================
-    // SISTEM PARTIKEL 3D (MENDUKUNG ROTASI 3D)
-    // ==========================================
-    const NUM_PARTICLES = 6000;
-    const particles = [];
-
-    class Particle3D {
-      constructor() {
-        this.x = Math.random() * width;
-        this.y = Math.random() * height;
-        this.z = 0;
-
-        // Koordinat target 2D (untuk teks Assalamualaikum Teknik)
-        this.tx = this.x;
-        this.ty = this.y;
-
-        // Koordinat lokal 3D relatif terhadap pusat masing-masing logo
-        this.localX = 0;
-        this.localY = 0;
-        this.localZ = 0;
-        this.group = 0; // 0 = Teks, 1 = Kiri (UGM), 2 = Tengah (Sekolah), 3 = Kanan (ITB)
-
-        this.size = Math.random() * 2.1 + 1.1;
-        this.color = '#34d399';
-        this.targetColor = '#34d399';
-        this.angle = Math.random() * Math.PI * 2;
-        this.radius = Math.random() * 240 + 30;
-      }
-
-      update() {
-        if (appState !== 'GREETING_TEXT' && appState !== 'LOGOS_3D' && appState !== 'ENDING') return;
-
-        if (isVortex) {
-          // Putaran pusaran pasir cepat sebelum membentuk target
-          const cx = width / 2;
-          const cy = height / 2;
-          this.angle += 0.28;
-          const r = this.radius * (0.35 + 0.65 * Math.sin(vortexTimer * 0.22));
-          const gx = cx + Math.cos(this.angle) * r;
-          const gy = cy + Math.sin(this.angle) * r;
-          this.x += (gx - this.x) * 0.22;
-          this.y += (gy - this.y) * 0.22;
-          return;
-        }
-
-        if (appState === 'GREETING_TEXT') {
-          // Membentuk teks ASSALAMUALAIKUM TEKNIK
-          this.x += (this.tx - this.x) * 0.18 + (Math.random() - 0.5) * 0.6;
-          this.y += (this.ty - this.y) * 0.18 + (Math.random() - 0.5) * 0.6;
-          this.z = 0;
-          this.color = this.targetColor;
-        } else if (appState === 'LOGOS_3D' || appState === 'ENDING') {
-          // Tentukan posisi pusat tiap logo (Kiri = UGM, Tengah = Sekolah, Kanan = ITB)
-          let centerX = width * 0.5;
-          let centerY = height * 0.53;
-          let spinDir = 1;
-
-          if (this.group === 1) {
-            centerX = width * 0.20; // KIRI: UGM
-            spinDir = 1;
-          } else if (this.group === 2) {
-            centerX = width * 0.50; // TENGAH: SEKOLAH
-            spinDir = -1; // Berputar berlawanan arah agar kontras & dinamis
-          } else if (this.group === 3) {
-            centerX = width * 0.80; // KANAN: ITB
-            spinDir = 1;
-          }
-
-          // Rotasi 3D pada sumbu Y (efek koin/hologram 3D berputar)
-          const theta = rotAngleY * spinDir;
-          const cosT = Math.cos(theta);
-          const sinT = Math.sin(theta);
-
-          const rotX = this.localX * cosT - this.localZ * sinT;
-          const rotZ = this.localX * sinT + this.localZ * cosT;
-
-          // Proyeksi perspektif 3D ke layar 2D
-          const fov = 550;
-          const scale = fov / (fov + rotZ);
-
-          const targetScreenX = centerX + rotX * scale;
-          const targetScreenY = centerY + this.localY * scale;
-
-          this.x += (targetScreenX - this.x) * 0.2;
-          this.y += (targetScreenY - this.y) * 0.2;
-          this.z = rotZ;
-          this.color = this.targetColor;
-        }
-      }
-
-      draw() {
-        if (appState !== 'GREETING_TEXT' && appState !== 'LOGOS_3D' && appState !== 'ENDING') return;
-
-        // Skala ukuran partikel berdasarkan kedalaman 3D (yang lebih dekat ke kamera terlihat lebih besar)
-        let renderSize = this.size;
-        if ((appState === 'LOGOS_3D' || appState === 'ENDING') && !isVortex) {
-          const depthScale = Math.max(0.6, Math.min(1.6, 550 / (550 + this.z)));
-          renderSize = this.size * depthScale;
-        }
-
-        ctx.fillStyle = this.color;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, renderSize, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    for (let i = 0; i < NUM_PARTICLES; i++) {
-      particles.push(new Particle3D());
-    }
-
-    // ==========================================
-    // GENERATOR TEKS & 3 LOGO 3D (JPG)
-    // ==========================================
-    const offCanvas = document.createElement('canvas');
-    const offCtx = offCanvas.getContext('2d');
-
-    function buildGreetingText() {
-      offCanvas.width = Math.min(width * 0.92, 1050);
-      offCanvas.height = 340;
-      offCtx.clearRect(0, 0, offCanvas.width, offCanvas.height);
-
-      offCtx.fillStyle = '#34d399';
-      offCtx.textAlign = 'center';
-      offCtx.textBaseline = 'middle';
-      const fontSize = Math.min(offCanvas.width / 10.5, 82);
-      offCtx.font = `900 ${fontSize}px "Segoe UI", sans-serif`;
-
-      offCtx.fillText('ASSALAMUALAIKUM', offCanvas.width / 2, offCanvas.height * 0.35);
-      offCtx.fillText('TEKNIK', offCanvas.width / 2, offCanvas.height * 0.68);
-
-      const data = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
-      const pts = [];
-      for (let y = 0; y < offCanvas.height; y += 4) {
-        for (let x = 0; x < offCanvas.width; x += 4) {
-          const idx = (y * offCanvas.width + x) * 4;
-          if (data[idx + 3] > 120) {
-            pts.push({
-              x: x + (width - offCanvas.width) / 2,
-              y: y + (height - offCanvas.height) / 2
-            });
-          }
-        }
-      }
-
-      pts.sort(() => Math.random() - 0.5);
-      for (let i = 0; i < particles.length; i++) {
-        const p = pts[i % pts.length];
-        particles[i].group = 0;
-        particles[i].tx = p.x;
-        particles[i].ty = p.y;
-        particles[i].targetColor = '#34d399';
-      }
-    }
-
-    // Sampling gambar JPG menjadi titik 3D berketebalan (extruded 3D volume)
-    function sampleLogo3D(img, isReady, fallbackLabel, fallbackColor, boxSize) {
-      offCanvas.width = boxSize;
-      offCanvas.height = boxSize;
-      offCtx.fillStyle = '#ffffff';
-      offCtx.fillRect(0, 0, boxSize, boxSize);
-
-      if (isReady) {
-        // Gambar logo JPG dengan rasio proporsional
-        const ratio = Math.min((boxSize - 16) / img.width, (boxSize - 16) / img.height);
+      img.onload = () => {
+        const ratio = Math.min(440 / img.width, 440 / img.height);
         const w = img.width * ratio;
         const h = img.height * ratio;
-        offCtx.drawImage(img, (boxSize - w) / 2, (boxSize - h) / 2, w, h);
-      } else {
-        // Fallback jika file .jpg belum ter-upload
-        offCtx.strokeStyle = fallbackColor;
-        offCtx.lineWidth = 10;
-        offCtx.beginPath();
-        offCtx.arc(boxSize / 2, boxSize / 2, boxSize * 0.42, 0, Math.PI * 2);
-        offCtx.stroke();
+        c.drawImage(img, (480 - w) / 2, (480 - h) / 2, w, h);
 
-        offCtx.fillStyle = fallbackColor;
-        offCtx.textAlign = 'center';
-        offCtx.textBaseline = 'middle';
-        offCtx.font = `900 ${boxSize * 0.22}px sans-serif`;
-        offCtx.fillText(fallbackLabel, boxSize / 2, boxSize / 2);
-      }
-
-      const data = offCtx.getImageData(0, 0, boxSize, boxSize).data;
-      const pts = [];
-      const step = 3;
-
-      for (let y = 0; y < boxSize; y += step) {
-        for (let x = 0; x < boxSize; x += step) {
-          const idx = (y * boxSize + x) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-
-          // Filter penghapus background putih pada file JPG
-          const isWhiteBg = (r > 230 && g > 230 && b > 230);
-          if (!isWhiteBg) {
-            pts.push({
-              lx: x - boxSize / 2,
-              ly: y - boxSize / 2,
-              // Ketebalan 3D pada sumbu Z agar saat berputar terlihat bervolume!
-              lz: (Math.random() - 0.5) * 26,
-              color: `rgb(${r},${g},${b})`
-            });
+        // Hapus warna putih polos JPG agar pinggiran logo bersih & glossy
+        const imgData = c.getImageData(0, 0, 480, 480);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i] > 232 && d[i + 1] > 232 && d[i + 2] > 232) {
+            d[i + 3] = 0;
           }
         }
-      }
-      return pts;
+        c.putImageData(imgData, 0, 0);
+        obj.ready = true;
+      };
+      img.onerror = () => {
+        c.strokeStyle = fallbackColor;
+        c.lineWidth = 16;
+        c.beginPath();
+        c.arc(240, 240, 195, 0, Math.PI * 2);
+        c.stroke();
+        c.fillStyle = fallbackColor;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '900 88px sans-serif';
+        c.fillText(fallbackLabel, 240, 240);
+        obj.ready = true;
+      };
+      img.src = src;
+      return obj;
     }
 
-    function buildThree3DLogos() {
-      const sideSize = Math.min(width * 0.24, 240);   // Ukuran Logo Kiri (UGM) & Kanan (ITB)
-      const centerSize = Math.min(width * 0.30, 300); // Ukuran Logo Tengah (Sekolah) lebih besar
-
-      const ptsUGM = sampleLogo3D(imgUGM, ugmReady, 'UGM', '#fbbf24', sideSize);
-      const ptsSekolah = sampleLogo3D(imgSekolah, sekolahReady, 'SEKOLAH', '#f87171', centerSize);
-      const ptsITB = sampleLogo3D(imgITB, itbReady, 'ITB', '#38bdf8', sideSize);
-
-      ptsUGM.sort(() => Math.random() - 0.5);
-      ptsSekolah.sort(() => Math.random() - 0.5);
-      ptsITB.sort(() => Math.random() - 0.5);
-
-      // Bagi 6000 partikel ke 3 logo (1800 UGM, 2400 Sekolah Tengah, 1800 ITB)
-      const countUGM = 1800;
-      const countSekolah = 2400;
-
-      for (let i = 0; i < particles.length; i++) {
-        if (i < countUGM && ptsUGM.length > 0) {
-          const pt = ptsUGM[i % ptsUGM.length];
-          particles[i].group = 1; // Kiri
-          particles[i].localX = pt.lx;
-          particles[i].localY = pt.ly;
-          particles[i].localZ = pt.lz;
-          particles[i].targetColor = pt.color;
-        } else if (i < countUGM + countSekolah && ptsSekolah.length > 0) {
-          const pt = ptsSekolah[(i - countUGM) % ptsSekolah.length];
-          particles[i].group = 2; // Tengah
-          particles[i].localX = pt.lx;
-          particles[i].localY = pt.ly;
-          particles[i].localZ = pt.lz;
-          particles[i].targetColor = pt.color;
-        } else if (ptsITB.length > 0) {
-          const pt = ptsITB[(i - countUGM - countSekolah) % ptsITB.length];
-          particles[i].group = 3; // Kanan
-          particles[i].localX = pt.lx;
-          particles[i].localY = pt.ly;
-          particles[i].localZ = pt.lz;
-          particles[i].targetColor = pt.color;
-        }
-      }
-    }
+    const logoUGM = loadCleanLogo('ugm.jpg', 'UGM', '#fbbf24');
+    const logoSekolah = loadCleanLogo('sekolah.jpg', 'SEKOLAH', '#f87171');
+    const logoITB = loadCleanLogo('itb.jpg', 'ITB', '#38bdf8');
 
     // ==========================================
-    // DETEKSI GESTUR TANGAN (MEDIAPIPE HANDS)
+    // STATE APLIKASI & GESTUR RESPONSIF
     // ==========================================
-    const hands = new Hands({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-    });
-
-    hands.setOptions({
-      maxNumHands: 1,
-      modelComplexity: 1,
-      minDetectionConfidence: 0.7,
-      minTrackingConfidence: 0.7
-    });
-
-    hands.onResults((results) => {
-      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-        const lm = results.multiHandLandmarks[0];
-
-        handState.x = (1 - lm[8].x) * width;
-        handState.y = lm[8].y * height;
-        handState.active = true;
-
-        const indexUp = lm[8].y < lm[6].y;
-        const middleUp = lm[12].y < lm[10].y;
-        const ringUp = lm[16].y < lm[14].y;
-        const pinkyUp = lm[20].y < lm[18].y;
-        const thumbUp = (lm[4].y < lm[3].y) && (lm[4].y < lm[5].y - 0.04);
-
-        if (indexUp && !middleUp && !ringUp && !pinkyUp) {
-          handState.gesture = 'ONE';
-        } else if (indexUp && middleUp && !ringUp && !pinkyUp) {
-          handState.gesture = 'PEACE';
-        } else if (indexUp && !middleUp && !ringUp && pinkyUp) {
-          handState.gesture = 'METAL';
-        } else if (thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp) {
-          handState.gesture = 'THUMBS_UP';
-        } else {
-          handState.gesture = 'OTHER';
-        }
-      } else {
-        handState.active = false;
-        handState.gesture = 'NONE';
-      }
-    });
-
-    const camera = new Camera(videoElement, {
-      onFrame: async () => {
-        await hands.send({ image: videoElement });
-      },
-      width: 1280,
-      height: 720
-    });
-    camera.start();
-
-    // ==========================================
-    // KEYPAD PIN CEPAT + KONFIRMASI JEMPOL
-    // ==========================================
-    const keyButtons = document.querySelectorAll('.key-btn');
-    keyButtons.forEach(btn => {
-      btn.addEventListener('click', () => inputPinDigit(btn.dataset.val));
-    });
-
-    function inputPinDigit(digit) {
-      if (appState !== 'PIN_ENTRY' || enteredPin.length >= 2) return;
-      enteredPin += digit;
-      pinDisplay.innerText = enteredPin.padEnd(2, '-');
-
-      if (enteredPin === TARGET_PIN) {
-        pinHint.style.color = '#4ade80';
-        pinHint.innerText = 'KODE 10 OK! ACUNGKAN JEMPOL (👍) UNTUK KONFIRMASI!';
-        statusTitle.style.color = '#fbbf24';
-        statusTitle.innerText = 'ACUNGKAN JEMPOL (👍) SEKARANG';
-      } else if (enteredPin.length === 2) {
-        pinHint.style.color = '#f87171';
-        pinHint.innerText = 'SALAH! ULANGI KODE 10';
-        setTimeout(() => {
-          enteredPin = '';
-          pinDisplay.innerText = '--';
-          pinHint.style.color = '#38bdf8';
-          pinHint.innerText = 'TUNJUK ANGKA 1 LALU 0';
-        }, 500);
-      }
-    }
-
-    function processPinInteraction() {
-      if (enteredPin === TARGET_PIN) {
-        if (handState.active && handState.gesture === 'THUMBS_UP') {
-          thumbConfirmProgress += 6.5;
-          if (thumbConfirmProgress >= 100) {
-            pinContainer.style.display = 'none';
-            appState = 'GREETING_TEXT';
-            isVortex = true;
-            vortexTimer = 0;
-            particles.forEach(p => p.color = '#34d399');
-            statusTitle.style.color = '#34d399';
-            statusTitle.innerText = 'ASSALAMUALAIKUM TEKNIK!';
-            statusSub.innerText = 'Kasih gestur PEACE (✌️) untuk memunculkan 3 Logo 3D';
-          }
-        } else {
-          thumbConfirmProgress = Math.max(0, thumbConfirmProgress - 4);
-        }
-        return;
-      }
-
-      if (!handState.active) {
-        keyButtons.forEach(b => b.classList.remove('hovered'));
-        hoveredKey = null;
-        hoverProgress = 0;
-        return;
-      }
-
-      let found = null;
-      keyButtons.forEach(btn => {
-        const rect = btn.getBoundingClientRect();
-        if (
-          handState.x >= rect.left &&
-          handState.x <= rect.right &&
-          handState.y >= rect.top &&
-          handState.y <= rect.bottom
-        ) {
-          found = btn;
-          btn.classList.add('hovered');
-        } else {
-          btn.classList.remove('hovered');
-        }
-      });
-
-      if (found) {
-        if (hoveredKey === found) {
-          hoverProgress += 6;
-          if (hoverProgress >= 100) {
-            hoverProgress = 0;
-            hoveredKey = null;
-            inputPinDigit(found.dataset.val);
-          }
-        } else {
-          hoveredKey = found;
-          hoverProgress = 0;
-        }
-      } else {
-        hoveredKey = null;
-        hoverProgress = 0;
-      }
-    }
-
-    // ==========================================
-    // GAMBAR LINGKARAN HUD DI TANGAN
-    // ==========================================
-    function drawHandHUD(x, y, progress, text, color) {
-      ctx.save();
-      ctx.translate(x, y);
-
-      const rot = Date.now() * 0.009;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([16, 10]);
-      ctx.beginPath();
-      ctx.arc(0, 0, 56, rot, rot + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(0, 0, 45, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (progress / 100)));
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 16px monospace';
-      ctx.shadowColor = '#000';
-      ctx.shadowBlur = 6;
-      ctx.fillText(text, 68, -4);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`${Math.floor(progress)}%`, 68, 18);
-
-      ctx.restore();
-    }
-
-    function resetSystem() {
-      appState = 'SCANNING';
-      scanProgress = 0;
-      confirmHold = 0;
-      enteredPin = '';
-      thumbConfirmProgress = 0;
-      rotAngleY = 0;
-      pinDisplay.innerText = '--';
-      pinHint.style.color = '#38bdf8';
-      pinHint.innerText = 'TUNJUK ANGKA 1 LALU 0';
-      pinContainer.style.display = 'none';
-      endingOverlay.classList.remove('active');
-      statusTitle.style.color = '#38bdf8';
-      statusTitle.innerText = 'SYSTEM READY';
-      statusSub.innerText = 'Angkat 1 jari telunjuk ke atas untuk memulai';
-    }
-
-    // ==========================================
-    // LOOP ANIMASI UTAMA (60 FPS)
-    // ==========================================
-    function animate() {
-      ctx.clearRect(0, 0, width, height);
-
-      // Putar sudut 3D secara kontinu saat berada di mode 3 Logo
-      if (appState === 'LOGOS_3D' || appState === 'ENDING') {
-        rotAngleY += 0.032; // Kecepatan putaran 3D
-      }
-
-      for (let i = 0; i < particles.length; i++) {
-        particles[i].update();
-        particles[i].draw();
-      }
-
-      // FASE 1: SCANNING 1 JARI TELUNJUK
-      if (appState === 'SCANNING') {
-        if (handState.active && handState.gesture === 'ONE') {
-          scanProgress = Math.min(100, scanProgress + 2.4);
-
-          let label = 'PROCESSING...';
-          let color = '#38bdf8';
-          if (scanProgress >= 50 && scanProgress < 100) {
-            label = 'PROCESSING CONFIRMATION...';
-            color = '#fbbf24';
-          } else if (scanProgress >= 100) {
-            label = 'CONFIRMED!';
-            color = '#4ade80';
-          }
-
-          statusTitle.innerText = label;
-          drawHandHUD(handState.x, handState.y, scanProgress, label, color);
-
-          if (scanProgress >= 100) {
-            confirmHold++;
-            if (confirmHold > 12) {
-              appState = 'PIN_ENTRY';
-              pinContainer.style.display = 'flex';
-              statusTitle.innerText = 'MASUKKAN PIN: 10';
-              statusSub.innerText = 'Tunjuk angka 1 & 0, lalu acungkan jempol (👍)';
-            }
-          }
-        } else {
-          scanProgress = Math.max(0, scanProgress - 2.5);
-          confirmHold = 0;
-        }
-      }
-
-      // FASE 2: INPUT PIN 10 + JEMPOL
-      else if (appState === 'PIN_ENTRY') {
-        processPinInteraction();
-        if (handState.active) {
-          if (enteredPin === TARGET_PIN) {
-            drawHandHUD(
-              handState.x,
-              handState.y,
-              thumbConfirmProgress,
-              handState.gesture === 'THUMBS_UP' ? 'CONFIRMING PIN...' : 'ACUNGKAN JEMPOL 👍',
-              '#4ade80'
-            );
-          } else {
-            drawHandHUD(
-              handState.x,
-              handState.y,
-              hoverProgress,
-              hoveredKey ? `ANGKA [${hoveredKey.dataset.val}]` : 'PILIH ANGKA',
-              '#38bdf8'
-            );
-          }
-        }
-      }
-
-      // FASE 3A: TEKS ASSALAMUALAIKUM TEKNIK -> TUNGGU GESTUR PEACE (✌️)
-      else if (appState === 'GREETING_TEXT') {
-        if (isVortex) {
-          vortexTimer++;
-          if (vortexTimer >= 26) {
-            isVortex = false;
-            buildGreetingText();
-          }
-        } else {
-          // Begitu kasih PEACE (✌️), ubah teks menjadi 3 Logo 3D (UGM - Sekolah - ITB)
-          if (handState.active && handState.gesture === 'PEACE') {
-            appState = 'LOGOS_3D';
-            isVortex = true;
-            vortexTimer = 0;
-            particles.forEach(p => p.color = '#fbbf24');
-            statusTitle.style.color = '#38bdf8';
-            statusTitle.innerText = 'UGM  •  SEKOLAH  •  ITB';
-            statusSub.innerText = 'Kasih gestur METAL (🤘) untuk menutup';
-          }
-        }
-      }
-
-      // FASE 3B: TAMPILAN 3 LOGO 3D BERPUTAR -> TUNGGU GESTUR METAL (🤘)
-      else if (appState === 'LOGOS_3D') {
-        if (isVortex) {
-          vortexTimer++;
-          if (vortexTimer >= 26) {
-            isVortex = false;
-            buildThree3DLogos();
-          }
-        } else {
-          // Label kecil di bawah masing-masing logo 3D
-          ctx.save();
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-          ctx.font = 'bold 15px monospace';
-          ctx.textAlign = 'center';
-          ctx.shadowColor = '#000';
-          ctx.shadowBlur = 8;
-          ctx.fillText('UGM', width * 0.20, height * 0.82);
-          ctx.fillText('SEKOLAH', width * 0.50, height * 0.85);
-          ctx.fillText('ITB', width * 0.80, height * 0.82);
-          ctx.restore();
-
-          // Gestur METAL (🤘) untuk mengakhiri dengan blur & gelap pelan-pelan
-          if (handState.active && handState.gesture === 'METAL') {
-            appState = 'ENDING';
-            statusTitle.innerText = 'SALAM TEKNIK!';
-            statusSub.innerText = '';
-            endingOverlay.classList.add('active');
-          }
-        }
-      }
-
-      requestAnimationFrame(animate);
-    }
-
-    animate();
-  </script>
-</body>
-</html>
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AR Teknik Gesture System - UGM & ITB</title>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      font-family: 'Segoe UI', Roboto, monospace;
-      user-select: none;
-    }
-    body {
-      background-color: #000;
-      color: #e0f2fe;
-      overflow: hidden;
-      width: 100vw;
-      height: 100vh;
-    }
-    /* Video webcam FULL SCREEN sebagai background (di-mirror) */
-    #bgVideo {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1);
-      z-index: 1;
-      filter: brightness(0.72) contrast(1.1);
-    }
-    /* Canvas transparan di atas kamera untuk HUD & Partikel Pasir */
-    #mainCanvas {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 2;
-    }
-    /* Header Status Minimalis di atas */
-    #hudHeader {
-      position: absolute;
-      top: 20px;
-      width: 100%;
-      text-align: center;
-      z-index: 4;
-      pointer-events: none;
-    }
-    #statusTitle {
-      font-size: 1.5rem;
-      letter-spacing: 4px;
-      font-weight: 800;
-      color: #38bdf8;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 15px rgba(56, 189, 248, 0.9);
-    }
-    #statusSub {
-      font-size: 1rem;
-      color: #f8fafc;
-      margin-top: 6px;
-      letter-spacing: 1px;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
-    }
-    /* Keypad PIN Virtual Transparan di tengah layar */
-    #pinContainer {
-      position: absolute;
-      top: 52%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      z-index: 5;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      background: rgba(2, 6, 23, 0.45);
-      border: 1.5px solid rgba(56, 189, 248, 0.6);
-      padding: 20px 30px;
-      border-radius: 22px;
-      backdrop-filter: blur(4px);
-    }
-    #pinDisplay {
-      font-size: 2.2rem;
-      letter-spacing: 14px;
-      color: #fbbf24;
-      background: rgba(0, 0, 0, 0.65);
-      padding: 8px 26px;
-      border-radius: 12px;
-      border: 1px solid rgba(251, 191, 36, 0.6);
-      margin-bottom: 16px;
-      min-width: 150px;
-      text-align: center;
-      text-shadow: 0 0 12px rgba(251, 191, 36, 0.9);
-    }
-    .keypad-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 72px);
-      gap: 12px;
-    }
-    .key-btn {
-      width: 72px;
-      height: 72px;
-      border-radius: 50%;
-      border: 2px solid rgba(56, 189, 248, 0.7);
-      background: rgba(15, 23, 42, 0.55);
-      color: #ffffff;
-      font-size: 1.6rem;
-      font-weight: bold;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: transform 0.1s, border-color 0.15s, background 0.15s;
-    }
-    .key-btn.hovered {
-      border-color: #fbbf24;
-      background: rgba(251, 191, 36, 0.4);
-      transform: scale(1.15);
-      box-shadow: 0 0 22px rgba(251, 191, 36, 0.85);
-    }
-    .key-btn.zero-btn {
-      grid-column: 2;
-    }
-    /* Layar Penutup Blur + Gelap saat gestur Metal */
-    #endingOverlay {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 10;
-      pointer-events: none;
-      backdrop-filter: blur(0px);
-      background-color: rgba(0, 0, 0, 0);
-      transition: backdrop-filter 2.8s ease, background-color 3.2s ease;
-    }
-    #endingOverlay.active {
-      backdrop-filter: blur(24px);
-      background-color: rgba(0, 0, 0, 0.96);
-    }
-    /* Tombol Reset kecil di pojok bawah */
-    #resetBtn {
-      position: absolute;
-      bottom: 16px;
-      right: 16px;
-      z-index: 12;
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(56, 189, 248, 0.6);
-      color: #38bdf8;
-      padding: 6px 14px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 0.8rem;
-    }
-  </style>
-</head>
-<body>
-
-  <!-- Kamera Full Screen sebagai Background -->
-  <video id="bgVideo" autoplay playsinline></video>
-
-  <!-- Canvas HUD & Partikel Pasir -->
-  <canvas id="mainCanvas"></canvas>
-
-  <div id="hudHeader">
-    <div id="statusTitle">SYSTEM READY</div>
-    <div id="statusSub">Angkat 1 jari telunjuk ke atas untuk memulai</div>
-  </div>
-
-  <!-- Keypad PIN Virtual -->
-  <div id="pinContainer">
-    <div id="pinHint" style="font-size: 0.85rem; color: #38bdf8; margin-bottom: 8px; font-weight: bold;">TUNJUK ANGKA 1 LALU 0</div>
-    <div id="pinDisplay">--</div>
-    <div class="keypad-grid">
-      <div class="key-btn" data-val="1">1</div>
-      <div class="key-btn" data-val="2">2</div>
-      <div class="key-btn" data-val="3">3</div>
-      <div class="key-btn" data-val="4">4</div>
-      <div class="key-btn" data-val="5">5</div>
-      <div class="key-btn" data-val="6">6</div>
-      <div class="key-btn" data-val="7">7</div>
-      <div class="key-btn" data-val="8">8</div>
-      <div class="key-btn" data-val="9">9</div>
-      <div class="key-btn zero-btn" data-val="0">0</div>
-    </div>
-  </div>
-
-  <!-- Overlay Ending Blur & Gelap -->
-  <div id="endingOverlay"></div>
-
-  <button id="resetBtn" onclick="resetSystem()">Reset</button>
-
-  <script>
-    const mainCanvas = document.getElementById('mainCanvas');
-    const ctx = mainCanvas.getContext('2d');
-    const videoElement = document.getElementById('bgVideo');
-    const statusTitle = document.getElementById('statusTitle');
-    const statusSub = document.getElementById('statusSub');
-    const pinContainer = document.getElementById('pinContainer');
-    const pinDisplay = document.getElementById('pinDisplay');
-    const pinHint = document.getElementById('pinHint');
-    const endingOverlay = document.getElementById('endingOverlay');
-
-    let width = mainCanvas.width = window.innerWidth;
-    let height = mainCanvas.height = window.innerHeight;
-
-    window.addEventListener('resize', () => {
-      width = mainCanvas.width = window.innerWidth;
-      height = mainCanvas.height = window.innerHeight;
-    });
-
-    // ==========================================
-    // STATE SISTEM & GESTUR
-    // ==========================================
-    // SCANNING -> PIN_ENTRY -> SHOWCASE -> ENDING
-    let appState = 'SCANNING';
+    // FACE_SCAN -> GREETING_HOLO -> LOGOS_3D -> ENDING
+    let appState = 'FACE_SCAN';
     let scanProgress = 0;
-    let confirmHold = 0;
+    let confirmTimer = 0;
 
-    let handState = {
+    let faceBox = null;
+    let latestSegMask = null;
+
+    // Variabel deteksi tangan presisi (vektor jarak 3D)
+    let handInfo = {
       active: false,
-      x: -100,
-      y: -100,
-      gesture: 'NONE' // ONE, PEACE, THUMBS_UP, METAL, OTHER
+      x: 0,
+      y: 0,
+      gesture: 'NONE', // PEACE, METAL, OTHER
+      holdFrames: 0
     };
 
-    // PIN State
-    let enteredPin = '';
-    const TARGET_PIN = '10';
-    let hoveredKey = null;
-    let hoverProgress = 0;
-    let thumbConfirmProgress = 0;
+    // Variabel animasi cepat & 3D
+    let textRevealScale = 0;
+    let logosRevealScale = 0;
+    let spinAngle = 0;
+    let shinePhase = 0;
 
-    // Showcase Stage: 0 = ASSALAMUALAIKUM TEKNIK, 1 = LOGO UGM, 2 = LOGO ITB
-    let showcaseStage = 0;
-    let vortexTimer = 0;
-    let isVortex = false;
-    let peaceCooldown = 0;
-
-    // ==========================================
-    // LOAD LOGO UGM & ITB (SUPPORT TRANSPARAN & PUTIH)
-    // ==========================================
-    const imgUGM = new Image();
-    imgUGM.crossOrigin = 'Anonymous';
-    let ugmReady = false;
-    imgUGM.onload = () => { ugmReady = true; };
-    imgUGM.src = 'ugm.png';
-
-    const imgITB = new Image();
-    imgITB.crossOrigin = 'Anonymous';
-    let itbReady = false;
-    imgITB.onload = () => { itbReady = true; };
-    imgITB.src = 'itb.png';
+    // Partikel kilau hologram (sparkle)
+    const sparkles = Array.from({ length: 50 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      size: Math.random() * 2.6 + 1,
+      speed: Math.random() * 0.015 + 0.005,
+      phase: Math.random() * Math.PI * 2
+    }));
 
     // ==========================================
-    // PARTIKEL PASIR CEPAT & RESPONSIF
+    // SETUP MEDIAPIPE: SEGMENTATION, FACE, HANDS
     // ==========================================
-    const NUM_PARTICLES = 4500;
-    const particles = [];
+    const selfieSegmentation = new SelfieSegmentation({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+    });
+    // modelSelection: 1 (Landscape/General) lebih cepat & presisi untuk jarak setengah badan
+    selfieSegmentation.setOptions({ modelSelection: 1 });
+    selfieSegmentation.onResults((res) => {
+      latestSegMask = res.segmentationMask;
+    });
 
-    class SandParticle {
-      constructor() {
-        this.x = Math.random() * width;
-        this.y = Math.random() * height;
-        this.tx = this.x;
-        this.ty = this.y;
-        this.size = Math.random() * 2.4 + 1.2;
-        this.color = '#fbbf24';
-        this.targetColor = '#fbbf24';
-        this.angle = Math.random() * Math.PI * 2;
-        this.radius = Math.random() * 220 + 25;
+    const faceDetection = new FaceDetection({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
+    });
+    faceDetection.setOptions({ model: 'short', minDetectionConfidence: 0.6 });
+    faceDetection.onResults((res) => {
+      if (res.detections && res.detections.length > 0) {
+        const bb = res.detections[0].boundingBox;
+        const boxW = bb.width * width;
+        const boxH = bb.height * height;
+        const boxX = (1 - bb.xCenter) * width - boxW / 2;
+        const boxY = bb.yCenter * height - boxH / 2;
+        faceBox = { x: boxX, y: boxY, w: boxW, h: boxH };
+      } else {
+        faceBox = null;
       }
+    });
 
-      update() {
-        if (appState !== 'SHOWCASE' && appState !== 'ENDING') return;
-
-        if (isVortex) {
-          // Putaran pusaran cepat di udara
-          const cx = width / 2;
-          const cy = height / 2;
-          this.angle += 0.26; // Putaran cepat
-          const r = this.radius * (0.4 + 0.6 * Math.sin(vortexTimer * 0.2));
-          const gx = cx + Math.cos(this.angle) * r;
-          const gy = cy + Math.sin(this.angle) * r;
-          this.x += (gx - this.x) * 0.18;
-          this.y += (gy - this.y) * 0.18;
-        } else {
-          // Meluncur cepat menyatu membentuk Teks / Logo UGM / Logo ITB
-          const dx = this.tx - this.x;
-          const dy = this.ty - this.y;
-          this.x += dx * 0.18 + (Math.random() - 0.5) * 0.7;
-          this.y += dy * 0.18 + (Math.random() - 0.5) * 0.7;
-          this.color = this.targetColor;
-        }
-      }
-
-      draw() {
-        if (appState !== 'SHOWCASE' && appState !== 'ENDING') return;
-        ctx.fillStyle = this.color;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    // Fungsi hitung jarak vektor 3D antar titik landmark tangan
+    function dist3D(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.5);
     }
 
-    for (let i = 0; i < NUM_PARTICLES; i++) {
-      particles.push(new SandParticle());
-    }
-
-    // ==========================================
-    // GENERATOR BENTUK (TEKS & LOGO)
-    // ==========================================
-    const offCanvas = document.createElement('canvas');
-    const offCtx = offCanvas.getContext('2d');
-
-    function extractPoints(overrideColor) {
-      const data = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
-      const pts = [];
-      const step = 4;
-
-      for (let y = 0; y < offCanvas.height; y += step) {
-        for (let x = 0; x < offCanvas.width; x += step) {
-          const idx = (y * offCanvas.width + x) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-          const a = data[idx + 3];
-
-          // Abaikan pixel transparan atau background putih polos
-          const isWhite = (r > 235 && g > 235 && b > 235);
-          if (a > 100 && !isWhite) {
-            pts.push({
-              x: x + (width - offCanvas.width) / 2,
-              y: y + (height - offCanvas.height) / 2,
-              color: overrideColor || `rgb(${r},${g},${b})`
-            });
-          }
-        }
-      }
-      return pts;
-    }
-
-    function applyTargets(pts, fallbackColor) {
-      if (pts.length === 0) return;
-      pts.sort(() => Math.random() - 0.5);
-      for (let i = 0; i < particles.length; i++) {
-        const p = pts[i % pts.length];
-        particles[i].tx = p.x;
-        particles[i].ty = p.y;
-        particles[i].targetColor = p.color || fallbackColor;
-      }
-    }
-
-    function buildText(line1, line2, color) {
-      offCanvas.width = Math.min(width * 0.92, 1050);
-      offCanvas.height = 340;
-      offCtx.clearRect(0, 0, offCanvas.width, offCanvas.height);
-
-      offCtx.fillStyle = color;
-      offCtx.textAlign = 'center';
-      offCtx.textBaseline = 'middle';
-      const fontSize = Math.min(offCanvas.width / 10.5, 82);
-      offCtx.font = `900 ${fontSize}px "Segoe UI", sans-serif`;
-
-      offCtx.fillText(line1, offCanvas.width / 2, offCanvas.height * 0.35);
-      offCtx.fillText(line2, offCanvas.width / 2, offCanvas.height * 0.68);
-
-      const pts = extractPoints(color);
-      applyTargets(pts, color);
-    }
-
-    function buildLogo(type) {
-      const size = Math.min(width, height) * 0.56;
-      offCanvas.width = size;
-      offCanvas.height = size;
-      offCtx.clearRect(0, 0, size, size);
-
-      if (type === 'UGM' && ugmReady) {
-        offCtx.drawImage(imgUGM, 10, 10, size - 20, size - 20);
-        const pts = extractPoints(null);
-        if (pts.length > 50) {
-          applyTargets(pts, '#fbbf24');
-          return;
-        }
-      }
-
-      if (type === 'ITB' && itbReady) {
-        offCtx.drawImage(imgITB, 10, 10, size - 20, size - 20);
-        const pts = extractPoints(null);
-        if (pts.length > 50) {
-          applyTargets(pts, '#38bdf8');
-          return;
-        }
-      }
-
-      // Fallback emblem jika gambar belum ter-load
-      const color = type === 'UGM' ? '#fbbf24' : '#38bdf8';
-      const cx = size / 2, cy = size / 2;
-      offCtx.strokeStyle = color;
-      offCtx.lineWidth = 14;
-      offCtx.beginPath();
-      offCtx.arc(cx, cy, size * 0.42, 0, Math.PI * 2);
-      offCtx.stroke();
-
-      offCtx.fillStyle = color;
-      offCtx.textAlign = 'center';
-      offCtx.textBaseline = 'middle';
-      offCtx.font = `900 ${size * 0.24}px sans-serif`;
-      offCtx.fillText(type, cx, cy);
-
-      const pts = extractPoints(color);
-      applyTargets(pts, color);
-    }
-
-    function startStage(stage) {
-      showcaseStage = stage;
-      isVortex = true;
-      vortexTimer = 0;
-
-      // Warna pusaran pasir
-      const vortexColor = stage === 0 ? '#34d399' : (stage === 1 ? '#fbbf24' : '#38bdf8');
-      particles.forEach(p => p.color = vortexColor);
-
-      if (stage === 0) {
-        statusTitle.innerText = 'ASSALAMUALAIKUM TEKNIK!';
-        statusSub.innerText = 'Kasih gestur PEACE (✌️) untuk lanjut ke Logo UGM';
-      } else if (stage === 1) {
-        statusTitle.innerText = 'UNIVERSITAS GADJAH MADA';
-        statusSub.innerText = 'Kasih gestur PEACE (✌️) lagi untuk lanjut ke Logo ITB';
-      } else if (stage === 2) {
-        statusTitle.innerText = 'INSTITUT TEKNOLOGI BANDUNG';
-        statusSub.innerText = 'Kasih gestur METAL (🤘) untuk menutup';
-      }
-    }
-
-    // ==========================================
-    // DETEKSI GESTUR TANGAN (MEDIAPIPE HANDS)
-    // ==========================================
     const hands = new Hands({
       locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
     });
-
+    // Turunkan sedikit threshold tracking agar tetap mengunci tangan walau bergerak cepat
     hands.setOptions({
       maxNumHands: 1,
       modelComplexity: 1,
-      minDetectionConfidence: 0.7,
-      minTrackingConfidence: 0.7
+      minDetectionConfidence: 0.62,
+      minTrackingConfidence: 0.58
     });
 
-    hands.onResults((results) => {
-      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-        const lm = results.multiHandLandmarks[0];
+    hands.onResults((res) => {
+      if (res.multiHandLandmarks && res.multiHandLandmarks.length > 0) {
+        const lm = res.multiHandLandmarks[0];
+        const wrist = lm[0];
 
-        // Koordinat ujung telunjuk (landmark 8) ter-mirror
-        handState.x = (1 - lm[8].x) * width;
-        handState.y = lm[8].y * height;
-        handState.active = true;
+        // Koordinat ujung telunjuk ter-mirror untuk indikator feedback
+        handInfo.x = (1 - lm[8].x) * width;
+        handInfo.y = lm[8].y * height;
+        handInfo.active = true;
 
-        // Cek status tiap jari
-        const indexUp = lm[8].y < lm[6].y;
-        const middleUp = lm[12].y < lm[10].y;
-        const ringUp = lm[16].y < lm[14].y;
-        const pinkyUp = lm[20].y < lm[18].y;
+        // Deteksi jari terbuka berbasis jarak ke pergelangan tangan (tahan kemiringan tangan!)
+        const indexExtended = dist3D(lm[8], wrist) > dist3D(lm[6], wrist) * 1.15;
+        const middleExtended = dist3D(lm[12], wrist) > dist3D(lm[10], wrist) * 1.15;
+        const ringFolded = dist3D(lm[16], wrist) < dist3D(lm[14], wrist) * 1.08;
+        const pinkyExtended = dist3D(lm[20], wrist) > dist3D(lm[18], wrist) * 1.15;
+        const pinkyFolded = dist3D(lm[20], wrist) < dist3D(lm[18], wrist) * 1.08;
 
-        // Jempol terangkat tinggi di atas sendi telunjuk
-        const thumbUp = (lm[4].y < lm[3].y) && (lm[4].y < lm[5].y - 0.04);
+        let detected = 'OTHER';
+        if (indexExtended && middleExtended && ringFolded && pinkyFolded) {
+          detected = 'PEACE';
+        } else if (indexExtended && !middleExtended && ringFolded && pinkyExtended) {
+          detected = 'METAL';
+        }
 
-        if (indexUp && !middleUp && !ringUp && !pinkyUp) {
-          handState.gesture = 'ONE';
-        } else if (indexUp && middleUp && !ringUp && !pinkyUp) {
-          handState.gesture = 'PEACE';
-        } else if (indexUp && !middleUp && !ringUp && pinkyUp) {
-          handState.gesture = 'METAL';
-        } else if (thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp) {
-          handState.gesture = 'THUMBS_UP';
+        if (detected === handInfo.gesture && detected !== 'OTHER') {
+          handInfo.holdFrames++;
         } else {
-          handState.gesture = 'OTHER';
+          handInfo.gesture = detected;
+          handInfo.holdFrames = detected !== 'OTHER' ? 1 : 0;
         }
       } else {
-        handState.active = false;
-        handState.gesture = 'NONE';
+        handInfo.active = false;
+        handInfo.gesture = 'NONE';
+        handInfo.holdFrames = 0;
       }
     });
 
     const camera = new Camera(videoElement, {
       onFrame: async () => {
-        await hands.send({ image: videoElement });
+        await selfieSegmentation.send({ image: videoElement });
+        if (appState === 'FACE_SCAN') {
+          await faceDetection.send({ image: videoElement });
+        } else if (appState === 'GREETING_HOLO' || appState === 'LOGOS_3D') {
+          await hands.send({ image: videoElement });
+        }
       },
       width: 1280,
       height: 720
@@ -1324,257 +294,341 @@
     camera.start();
 
     // ==========================================
-    // KEYPAD PIN CEPAT + KONFIRMASI JEMPOL
+    // FUNGSI GAMBAR HOLOGRAM (TEKS & 3 LOGO BESAR 3D)
     // ==========================================
-    const keyButtons = document.querySelectorAll('.key-btn');
-    keyButtons.forEach(btn => {
-      btn.addEventListener('click', () => inputPinDigit(btn.dataset.val));
-    });
-
-    function inputPinDigit(digit) {
-      if (appState !== 'PIN_ENTRY' || enteredPin.length >= 2) return;
-      enteredPin += digit;
-      pinDisplay.innerText = enteredPin.padEnd(2, '-');
-
-      if (enteredPin === TARGET_PIN) {
-        pinHint.style.color = '#4ade80';
-        pinHint.innerText = 'KODE 10 OK! ACUNGKAN JEMPOL (👍) UNTUK KONFIRMASI!';
-        statusTitle.style.color = '#fbbf24';
-        statusTitle.innerText = 'ACUNGKAN JEMPOL (👍) SEKARANG';
-      } else if (enteredPin.length === 2) {
-        pinHint.style.color = '#f87171';
-        pinHint.innerText = 'SALAH! ULANGI KODE 10';
-        setTimeout(() => {
-          enteredPin = '';
-          pinDisplay.innerText = '--';
-          pinHint.style.color = '#38bdf8';
-          pinHint.innerText = 'TUNJUK ANGKA 1 LALU 0';
-        }, 550);
-      }
-    }
-
-    function processPinInteraction() {
-      // Jika sudah ketik "10", tunggu jempol (👍) untuk konfirmasi
-      if (enteredPin === TARGET_PIN) {
-        if (handState.active && handState.gesture === 'THUMBS_UP') {
-          thumbConfirmProgress += 6; // Sangat cepat (~0.3 detik)
-          if (thumbConfirmProgress >= 100) {
-            pinContainer.style.display = 'none';
-            appState = 'SHOWCASE';
-            statusTitle.style.color = '#38bdf8';
-            startStage(0); // Langsung ke Assalamualaikum Teknik
-          }
-        } else {
-          thumbConfirmProgress = Math.max(0, thumbConfirmProgress - 4);
-        }
-        return;
-      }
-
-      // Hover telunjuk di angka 1 dan 0 (super cepat: ~0.35 detik)
-      if (!handState.active) {
-        keyButtons.forEach(b => b.classList.remove('hovered'));
-        hoveredKey = null;
-        hoverProgress = 0;
-        return;
-      }
-
-      let found = null;
-      keyButtons.forEach(btn => {
-        const rect = btn.getBoundingClientRect();
-        if (
-          handState.x >= rect.left &&
-          handState.x <= rect.right &&
-          handState.y >= rect.top &&
-          handState.y <= rect.bottom
-        ) {
-          found = btn;
-          btn.classList.add('hovered');
-        } else {
-          btn.classList.remove('hovered');
-        }
+    function drawSparkles(targetCtx) {
+      const t = Date.now() * 0.005;
+      sparkles.forEach(s => {
+        const alpha = 0.25 + 0.75 * Math.abs(Math.sin(t * 2 + s.phase));
+        targetCtx.save();
+        targetCtx.fillStyle = `rgba(186, 230, 253, ${alpha})`;
+        targetCtx.shadowColor = '#38bdf8';
+        targetCtx.shadowBlur = 12;
+        const sx = s.x * width;
+        const sy = ((s.y - t * s.speed) % 1 + 1) % 1 * height;
+        targetCtx.beginPath();
+        targetCtx.arc(sx, sy, s.size, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
       });
+    }
 
-      if (found) {
-        if (hoveredKey === found) {
-          hoverProgress += 5.5; // Cepat!
-          if (hoverProgress >= 100) {
-            hoverProgress = 0;
-            hoveredKey = null;
-            inputPinDigit(found.dataset.val);
-          }
-        } else {
-          hoveredKey = found;
-          hoverProgress = 0;
-        }
-      } else {
-        hoveredKey = null;
-        hoverProgress = 0;
+    function drawHologramGreeting(targetCtx) {
+      textRevealScale += (1 - textRevealScale) * 0.26;
+
+      const cx = width / 2;
+      const cy = height * 0.34;
+
+      targetCtx.save();
+      targetCtx.translate(cx, cy);
+      targetCtx.scale(textRevealScale, textRevealScale);
+
+      const flicker = 0.9 + 0.1 * Math.sin(Date.now() * 0.015);
+      targetCtx.globalAlpha = flicker;
+
+      // Bingkai hologram futuristik
+      const boxW = Math.min(width * 0.88, 1080);
+      const boxH = 155;
+      const gradBg = targetCtx.createLinearGradient(-boxW / 2, -boxH / 2, boxW / 2, boxH / 2);
+      gradBg.addColorStop(0, 'rgba(14, 165, 233, 0.14)');
+      gradBg.addColorStop(0.5, 'rgba(56, 189, 248, 0.32)');
+      gradBg.addColorStop(1, 'rgba(14, 165, 233, 0.14)');
+
+      targetCtx.fillStyle = gradBg;
+      targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+      targetCtx.lineWidth = 3;
+      targetCtx.shadowColor = '#0ea5e9';
+      targetCtx.shadowBlur = 28;
+      targetCtx.beginPath();
+      targetCtx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 20);
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      // Teks Tunggal Besar: ASSALAMUALAIKUM TEKNIK
+      const fontSize = Math.min(width / 13.5, 72);
+      targetCtx.font = `900 ${fontSize}px "Segoe UI", sans-serif`;
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+
+      // Ekstrusi 3D
+      targetCtx.fillStyle = '#0369a1';
+      targetCtx.fillText('ASSALAMUALAIKUM TEKNIK', 5, 5);
+
+      // Warna utama glossy
+      const textGrad = targetCtx.createLinearGradient(-boxW / 2, -30, boxW / 2, 30);
+      textGrad.addColorStop(0, '#bae6fd');
+      textGrad.addColorStop((Math.sin(shinePhase) + 1) / 2, '#ffffff');
+      textGrad.addColorStop(1, '#38bdf8');
+      targetCtx.fillStyle = textGrad;
+      targetCtx.fillText('ASSALAMUALAIKUM TEKNIK', 0, 0);
+
+      targetCtx.restore();
+    }
+
+    function drawSingle3DGlossyLogo(targetCtx, logoObj, centerX, centerY, size, angle, glowColor) {
+      if (!logoObj.ready) return;
+
+      const scaleX = Math.cos(angle);
+      const flicker = 0.92 + 0.08 * Math.sin(Date.now() * 0.018 + centerX);
+
+      targetCtx.save();
+      targetCtx.translate(centerX, centerY);
+      targetCtx.globalAlpha = flicker;
+
+      // Pedestal / Cincin Hologram di bawah masing-masing logo
+      targetCtx.save();
+      targetCtx.translate(0, size * 0.54);
+      targetCtx.scale(1, 0.26);
+      targetCtx.strokeStyle = glowColor;
+      targetCtx.lineWidth = 5;
+      targetCtx.shadowColor = glowColor;
+      targetCtx.shadowBlur = 22;
+      targetCtx.beginPath();
+      targetCtx.arc(0, 0, size * 0.44, 0, Math.PI * 2);
+      targetCtx.stroke();
+      targetCtx.restore();
+
+      // Transformasi rotasi 3D
+      targetCtx.scale(scaleX === 0 ? 0.01 : scaleX, 1);
+
+      // 1. Efek ketebalan koin 3D (extruded layer belakang)
+      const depth = 14;
+      for (let d = depth; d > 0; d -= 3) {
+        targetCtx.save();
+        targetCtx.translate(scaleX >= 0 ? -d : d, 0);
+        targetCtx.filter = 'brightness(0.45)';
+        targetCtx.drawImage(logoObj.canvas, -size / 2, -size / 2, size, size);
+        targetCtx.restore();
       }
+
+      // 2. Permukaan utama logo + glow hologram
+      targetCtx.shadowColor = glowColor;
+      targetCtx.shadowBlur = 32;
+      targetCtx.drawImage(logoObj.canvas, -size / 2, -size / 2, size, size);
+
+      // 3. Kilatan Glossy menyapu permukaan logo
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = 'source-atop';
+      const shinePos = ((shinePhase * 1.4) % 2.4) - 1.2;
+      const glossyGrad = targetCtx.createLinearGradient(
+        -size / 2 + shinePos * size, -size / 2,
+        size / 2 + shinePos * size, size / 2
+      );
+      glossyGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      glossyGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.18)');
+      glossyGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.78)');
+      glossyGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.18)');
+      glossyGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+      targetCtx.fillStyle = glossyGrad;
+      targetCtx.fillRect(-size / 2, -size / 2, size, size);
+      targetCtx.restore();
+
+      targetCtx.restore();
+    }
+
+    function drawThree3DLogos(targetCtx) {
+      logosRevealScale += (1 - logosRevealScale) * 0.26;
+
+      // SEMUA LOGO DIPERBESAR SECARA SERAGAM agar memenuhi background di belakang orang!
+      const logoSize = Math.min(width * 0.34, height * 0.62) * logosRevealScale;
+
+      const yPos = height * 0.43;
+
+      // KIRI: UGM (Diperbesar)
+      drawSingle3DGlossyLogo(targetCtx, logoUGM, width * 0.17, yPos, logoSize, spinAngle, '#fbbf24');
+
+      // TENGAH: LOGO SEKOLAH (Diperbesar, tepat di belakang kepala)
+      drawSingle3DGlossyLogo(targetCtx, logoSekolah, width * 0.50, yPos - 15, logoSize * 1.05, -spinAngle * 0.9, '#38bdf8');
+
+      // KANAN: ITB (Diperbesar)
+      drawSingle3DGlossyLogo(targetCtx, logoITB, width * 0.83, yPos, logoSize, spinAngle, '#38bdf8');
     }
 
     // ==========================================
-    // GAMBAR LINGKARAN HUD DI TANGAN
+    // INDIKATOR RESPON GESTUR TANGAN (FEEDBACK INSTAN)
     // ==========================================
-    function drawHandHUD(x, y, progress, text, color) {
+    function drawGestureFeedback() {
+      if (!handInfo.active || handInfo.holdFrames <= 0) return;
+
+      const targetFrames = 8; // ~0.25 detik untuk trigger instan
+      const pct = Math.min(1, handInfo.holdFrames / targetFrames);
+      const color = handInfo.gesture === 'PEACE' ? '#38bdf8' : '#f43f5e';
+      const label = handInfo.gesture === 'PEACE' ? 'PEACE ✌️' : 'METAL 🤘';
+
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(handInfo.x, handInfo.y);
 
-      const rot = Date.now() * 0.008;
       ctx.strokeStyle = color;
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([16, 10]);
+      ctx.lineWidth = 4;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 15;
       ctx.beginPath();
-      ctx.arc(0, 0, 56, rot, rot + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Lingkaran progres
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(0, 0, 45, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (progress / 100)));
+      ctx.arc(0, 0, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
       ctx.stroke();
 
-      // Label di samping jari
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 16px monospace';
-      ctx.shadowColor = '#000';
-      ctx.shadowBlur = 6;
-      ctx.fillText(text, 68, -4);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`${Math.floor(progress)}%`, 68, 18);
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(label, 42, 5);
+      ctx.restore();
+    }
+
+    // ==========================================
+    // GAMBAR PEMINDAIAN WAJAH (FACE SCAN HUD)
+    // ==========================================
+    function drawFaceScanner(box, progress) {
+      ctx.save();
+
+      const pad = 22;
+      const x = box.x - pad;
+      const y = box.y - pad;
+      const w = box.w + pad * 2;
+      const h = box.h + pad * 2;
+      const len = 28;
+
+      const color = progress >= 100 ? '#4ade80' : '#38bdf8';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 15;
+
+      ctx.beginPath();
+      ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+      ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
+      ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h);
+      ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len);
+      ctx.stroke();
+
+      const scanY = y + ((Math.sin(Date.now() * 0.012) + 1) / 2) * h;
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, scanY);
+      ctx.lineTo(x + w, scanY);
+      ctx.stroke();
+
+      const label = progress >= 100 ? 'CONFIRMED!' : `SCANNING FACE... ${Math.floor(progress)}%`;
+      ctx.fillStyle = progress >= 100 ? '#4ade80' : '#fbbf24';
+      ctx.font = 'bold 18px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x + w / 2, y + h + 28);
 
       ctx.restore();
     }
 
     function resetSystem() {
-      appState = 'SCANNING';
+      appState = 'FACE_SCAN';
       scanProgress = 0;
-      confirmHold = 0;
-      enteredPin = '';
-      thumbConfirmProgress = 0;
-      pinDisplay.innerText = '--';
-      pinHint.style.color = '#38bdf8';
-      pinHint.innerText = 'TUNJUK ANGKA 1 LALU 0';
-      pinContainer.style.display = 'none';
+      confirmTimer = 0;
+      textRevealScale = 0;
+      logosRevealScale = 0;
+      spinAngle = 0;
+      handInfo.holdFrames = 0;
       endingOverlay.classList.remove('active');
-      statusTitle.style.color = '#38bdf8';
-      statusTitle.innerText = 'SYSTEM READY';
-      statusSub.innerText = 'Angkat 1 jari telunjuk ke atas untuk memulai';
+      miniGuide.style.display = 'block';
+      miniGuide.innerText = 'Arahkan wajah ke kamera...';
     }
 
     // ==========================================
-    // LOOP ANIMASI UTAMA (60 FPS)
+    // LOOP RENDER UTAMA (HOLOGRAM DI BELAKANG ORANG)
     // ==========================================
-    function animate() {
-      // Bersihkan canvas transparan agar background kamera selalu terlihat jelas
-      ctx.clearRect(0, 0, width, height);
-
-      // Update & gambar partikel pasir
-      for (let i = 0; i < particles.length; i++) {
-        particles[i].update();
-        particles[i].draw();
+    function render() {
+      if (personCanvas.width !== width || personCanvas.height !== height) {
+        personCanvas.width = holoCanvas.width = width;
+        personCanvas.height = holoCanvas.height = height;
       }
 
-      // FASE 1: SCANNING 1 TELUNJUK DI TANGAN (CEPAT)
-      if (appState === 'SCANNING') {
-        if (handState.active && handState.gesture === 'ONE') {
-          scanProgress = Math.min(100, scanProgress + 2.2); // Cepat (~0.75 detik)
+      shinePhase += 0.038;
+      if (appState === 'LOGOS_3D' || appState === 'ENDING') {
+        spinAngle += 0.032;
+      }
 
-          let label = 'PROCESSING...';
-          let color = '#38bdf8';
-          if (scanProgress >= 50 && scanProgress < 100) {
-            label = 'PROCESSING CONFIRMATION...';
-            color = '#fbbf24';
-          } else if (scanProgress >= 100) {
-            label = 'CONFIRMED!';
-            color = '#4ade80';
-          }
+      // 1. GAMBAR BACKGROUND KAMERA FULL-SCREEN (MIRROR)
+      ctx.save();
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+      if (videoElement.readyState >= 2) {
+        ctx.filter = 'brightness(0.76) contrast(1.08)';
+        ctx.drawImage(videoElement, 0, 0, width, height);
+        ctx.filter = 'none';
+      } else {
+        ctx.fillStyle = '#050814';
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.restore();
 
-          statusTitle.innerText = label;
-          drawHandHUD(handState.x, handState.y, scanProgress, label, color);
+      // 2. GAMBAR ELEMEN HOLOGRAM KE HOLOCANVAS
+      holoCtx.clearRect(0, 0, width, height);
+      if (appState === 'GREETING_HOLO') {
+        drawSparkles(holoCtx);
+        drawHologramGreeting(holoCtx);
+      } else if (appState === 'LOGOS_3D' || appState === 'ENDING') {
+        drawSparkles(holoCtx);
+        drawThree3DLogos(holoCtx);
+      }
+
+      // Tempelkan Hologram di atas background
+      ctx.drawImage(holoCanvas, 0, 0);
+
+      // 3. POTONG & TEMPELKAN ORANG (KEPALA & BADAN) DI DEPAN HOLOGRAM!
+      if (latestSegMask && videoElement.readyState >= 2 && appState !== 'FACE_SCAN') {
+        personCtx.save();
+        personCtx.clearRect(0, 0, width, height);
+        personCtx.translate(width, 0);
+        personCtx.scale(-1, 1);
+
+        // Soften tepi potongan badan agar menyatu mulus dengan hologram di belakang
+        personCtx.filter = 'blur(2px)';
+        personCtx.drawImage(latestSegMask, 0, 0, width, height);
+        personCtx.filter = 'none';
+
+        personCtx.globalCompositeOperation = 'source-in';
+        personCtx.drawImage(videoElement, 0, 0, width, height);
+        personCtx.restore();
+
+        // Gambar orang di layer paling depan sehingga seluruh logo & teks berada DI BELAKANG ORANG!
+        ctx.drawImage(personCanvas, 0, 0);
+      }
+
+      // 4. LOGIKA FASE DETEKSI & TRANSISI CEPAT
+      if (appState === 'FACE_SCAN') {
+        if (faceBox) {
+          scanProgress = Math.min(100, scanProgress + 2.0);
+          drawFaceScanner(faceBox, scanProgress);
 
           if (scanProgress >= 100) {
-            confirmHold++;
-            if (confirmHold > 14) {
-              appState = 'PIN_ENTRY';
-              pinContainer.style.display = 'flex';
-              statusTitle.innerText = 'MASUKKAN PIN: 10';
-              statusSub.innerText = 'Tunjuk angka 1 & 0, lalu acungkan jempol (👍)';
+            confirmTimer++;
+            if (confirmTimer > 12) {
+              appState = 'GREETING_HOLO';
+              textRevealScale = 0.05;
+              miniGuide.innerText = 'Gestur PEACE (✌️) untuk memunculkan 3 Logo 3D';
             }
           }
         } else {
-          scanProgress = Math.max(0, scanProgress - 2.5);
-          confirmHold = 0;
+          scanProgress = Math.max(0, scanProgress - 2);
+          confirmTimer = 0;
         }
-      }
-
-      // FASE 2: INPUT PIN 10 + KONFIRMASI JEMPOL
-      else if (appState === 'PIN_ENTRY') {
-        processPinInteraction();
-        if (handState.active) {
-          if (enteredPin === TARGET_PIN) {
-            drawHandHUD(
-              handState.x,
-              handState.y,
-              thumbConfirmProgress,
-              handState.gesture === 'THUMBS_UP' ? 'CONFIRMING PIN...' : 'ACUNGKAN JEMPOL 👍',
-              '#4ade80'
-            );
-          } else {
-            drawHandHUD(
-              handState.x,
-              handState.y,
-              hoverProgress,
-              hoveredKey ? `ANGKA [${hoveredKey.dataset.val}]` : 'PILIH ANGKA',
-              '#38bdf8'
-            );
-          }
+      } else if (appState === 'GREETING_HOLO') {
+        drawGestureFeedback();
+        if (handInfo.gesture === 'PEACE' && handInfo.holdFrames >= 8) {
+          appState = 'LOGOS_3D';
+          logosRevealScale = 0.05;
+          handInfo.holdFrames = 0;
+          miniGuide.innerText = 'Gestur METAL (🤘) untuk menutup';
         }
-      }
-
-      // FASE 3: SHOWCASE PARTIKEL + KONTROL PEACE (✌️) & METAL (🤘)
-      else if (appState === 'SHOWCASE') {
-        if (isVortex) {
-          vortexTimer++;
-          // Pusaran cepat (hanya 32 frame = ~0.5 detik) lalu langsung jadi bentuk!
-          if (vortexTimer >= 32) {
-            isVortex = false;
-            if (showcaseStage === 0) {
-              buildText('ASSALAMUALAIKUM', 'TEKNIK', '#34d399');
-            } else if (showcaseStage === 1) {
-              buildLogo('UGM');
-            } else if (showcaseStage === 2) {
-              buildLogo('ITB');
-            }
-          }
-        }
-
-        if (peaceCooldown > 0) peaceCooldown--;
-
-        // Deteksi gestur PEACE (✌️) untuk skip tahap berikutnya
-        if (handState.active && handState.gesture === 'PEACE' && peaceCooldown === 0 && !isVortex) {
-          peaceCooldown = 45; // Jeda anti double-trigger (~0.75 detik)
-          if (showcaseStage === 0) {
-            startStage(1); // Pindah ke Logo UGM
-          } else if (showcaseStage === 1) {
-            startStage(2); // Pindah ke Logo ITB
-          }
-        }
-
-        // Deteksi gestur METAL (🤘) di tahap akhir untuk blur & gelap pelan-pelan
-        if (handState.active && handState.gesture === 'METAL' && showcaseStage === 2) {
+      } else if (appState === 'LOGOS_3D') {
+        drawGestureFeedback();
+        if (handInfo.gesture === 'METAL' && handInfo.holdFrames >= 8) {
           appState = 'ENDING';
-          statusTitle.innerText = 'SALAM TEKNIK!';
-          statusSub.innerText = '';
+          miniGuide.style.display = 'none';
           endingOverlay.classList.add('active');
         }
       }
 
-      requestAnimationFrame(animate);
+      requestAnimationFrame(render);
     }
 
-    animate();
+    render();
   </script>
 </body>
 </html>
