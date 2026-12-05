@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hologram AR Teknik - Full Background 3D</title>
-  <!-- MediaPipe Face Detection, Hands & Selfie Segmentation -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
@@ -34,7 +33,6 @@
       height: 100%;
       z-index: 1;
     }
-    /* Overlay penutup blur & gelap saat gestur Metal */
     #endingOverlay {
       position: absolute;
       top: 0;
@@ -104,43 +102,91 @@
       height = mainCanvas.height = window.innerHeight;
     });
 
-    // ==========================================
-    // LAYER CANVAS UNTUK SEGMENTASI (ORANG DI DEPAN, HOLOGRAM DI BELAKANG)
-    // ==========================================
     const personCanvas = document.createElement('canvas');
     const personCtx = personCanvas.getContext('2d');
-
     const holoCanvas = document.createElement('canvas');
     const holoCtx = holoCanvas.getContext('2d');
 
     // ==========================================
-    // LOAD & PROSES 3 LOGO JPG (HAPUS BACKGROUND PUTIH OTOMATIS)
+    // SMART CLEANER: HAPUS KOTAK PAPAN CATUR & BACKGROUND PINGGIR JPG
     // ==========================================
     function loadCleanLogo(src, fallbackLabel, fallbackColor) {
       const obj = { canvas: document.createElement('canvas'), ready: false };
-      obj.canvas.width = 480;
-      obj.canvas.height = 480;
+      const size = 480;
+      obj.canvas.width = size;
+      obj.canvas.height = size;
       const c = obj.canvas.getContext('2d');
 
       const img = new Image();
       img.crossOrigin = 'Anonymous';
       img.onload = () => {
-        const ratio = Math.min(440 / img.width, 440 / img.height);
+        const ratio = Math.min(430 / img.width, 430 / img.height);
         const w = img.width * ratio;
         const h = img.height * ratio;
-        c.drawImage(img, (480 - w) / 2, (480 - h) / 2, w, h);
+        const ox = Math.floor((size - w) / 2);
+        const oy = Math.floor((size - h) / 2);
 
-        // Hapus warna putih polos JPG agar pinggiran logo bersih & glossy
-        const imgData = c.getImageData(0, 0, 480, 480);
+        c.clearRect(0, 0, size, size);
+        c.drawImage(img, ox, oy, w, h);
+
+        const imgData = c.getImageData(0, 0, size, size);
         const d = imgData.data;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i] > 232 && d[i + 1] > 232 && d[i + 2] > 232) {
-            d[i + 3] = 0;
+
+        // Helper cek apakah piksel termasuk warna background terang/abu-abu papan catur
+        function isBgPixel(idx) {
+          const r = d[idx], g = d[idx + 1], b = d[idx + 2], a = d[idx + 3];
+          if (a < 30) return true;
+          // Putih atau abu-abu netral terang (motif kotak catur)
+          const isNeutralLight = (r > 185 && g > 185 && b > 185 && Math.abs(r - g) < 18 && Math.abs(g - b) < 18);
+          return isNeutralLight;
+        }
+
+        // Flood-fill dari seluruh tepi luar gambar untuk menghapus background & kotak catur tanpa merusak isi logo
+        const visited = new Uint8Array(size * size);
+        const queue = [];
+
+        for (let x = 0; x < size; x++) {
+          queue.push(x, (size - 1) * size + x);
+        }
+        for (let y = 0; y < size; y++) {
+          queue.push(y * size, y * size + (size - 1));
+        }
+
+        let head = 0;
+        while (head < queue.length) {
+          const pos = queue[head++];
+          if (visited[pos]) continue;
+          visited[pos] = 1;
+
+          const idx = pos * 4;
+          if (isBgPixel(idx)) {
+            d[idx + 3] = 0; // Jadikan transparan
+
+            const px = pos % size;
+            const py = (pos - px) / size;
+            if (px > 0) queue.push(pos - 1);
+            if (px < size - 1) queue.push(pos + 1);
+            if (py > 0) queue.push(pos - size);
+            if (py < size - 1) queue.push(pos + size);
           }
         }
+
+        // Bersihkan juga sisa kotak catur terisolasi di luar pusat logo
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const idx = (y * size + x) * 4;
+            const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+            // Hapus abu-abu kotak catur (biasanya RGB sekitar 204,204,204 atau 238,238,238)
+            if (Math.abs(r - g) < 8 && Math.abs(g - b) < 8 && r > 195) {
+              d[idx + 3] = 0;
+            }
+          }
+        }
+
         c.putImageData(imgData, 0, 0);
         obj.ready = true;
       };
+
       img.onerror = () => {
         c.strokeStyle = fallbackColor;
         c.lineWidth = 16;
@@ -165,7 +211,6 @@
     // ==========================================
     // STATE APLIKASI & GESTUR RESPONSIF
     // ==========================================
-    // FACE_SCAN -> GREETING_HOLO -> LOGOS_3D -> ENDING
     let appState = 'FACE_SCAN';
     let scanProgress = 0;
     let confirmTimer = 0;
@@ -173,22 +218,19 @@
     let faceBox = null;
     let latestSegMask = null;
 
-    // Variabel deteksi tangan presisi (vektor jarak 3D)
     let handInfo = {
       active: false,
       x: 0,
       y: 0,
-      gesture: 'NONE', // PEACE, METAL, OTHER
+      gesture: 'NONE',
       holdFrames: 0
     };
 
-    // Variabel animasi cepat & 3D
     let textRevealScale = 0;
     let logosRevealScale = 0;
     let spinAngle = 0;
     let shinePhase = 0;
 
-    // Partikel kilau hologram (sparkle)
     const sparkles = Array.from({ length: 50 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -198,12 +240,11 @@
     }));
 
     // ==========================================
-    // SETUP MEDIAPIPE: SEGMENTATION, FACE, HANDS
+    // SETUP MEDIAPIPE
     // ==========================================
     const selfieSegmentation = new SelfieSegmentation({
       locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
     });
-    // modelSelection: 1 (Landscape/General) lebih cepat & presisi untuk jarak setengah badan
     selfieSegmentation.setOptions({ modelSelection: 1 });
     selfieSegmentation.onResults((res) => {
       latestSegMask = res.segmentationMask;
@@ -226,7 +267,6 @@
       }
     });
 
-    // Fungsi hitung jarak vektor 3D antar titik landmark tangan
     function dist3D(a, b) {
       return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.5);
     }
@@ -234,7 +274,6 @@
     const hands = new Hands({
       locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
     });
-    // Turunkan sedikit threshold tracking agar tetap mengunci tangan walau bergerak cepat
     hands.setOptions({
       maxNumHands: 1,
       modelComplexity: 1,
@@ -247,12 +286,10 @@
         const lm = res.multiHandLandmarks[0];
         const wrist = lm[0];
 
-        // Koordinat ujung telunjuk ter-mirror untuk indikator feedback
         handInfo.x = (1 - lm[8].x) * width;
         handInfo.y = lm[8].y * height;
         handInfo.active = true;
 
-        // Deteksi jari terbuka berbasis jarak ke pergelangan tangan (tahan kemiringan tangan!)
         const indexExtended = dist3D(lm[8], wrist) > dist3D(lm[6], wrist) * 1.15;
         const middleExtended = dist3D(lm[12], wrist) > dist3D(lm[10], wrist) * 1.15;
         const ringFolded = dist3D(lm[16], wrist) < dist3D(lm[14], wrist) * 1.08;
@@ -294,7 +331,7 @@
     camera.start();
 
     // ==========================================
-    // FUNGSI GAMBAR HOLOGRAM (TEKS & 3 LOGO BESAR 3D)
+    // GAMBAR HOLOGRAM (TEKS & 3 LOGO BESAR 3D ANTI-TERBALIK)
     // ==========================================
     function drawSparkles(targetCtx) {
       const t = Date.now() * 0.005;
@@ -326,7 +363,6 @@
       const flicker = 0.9 + 0.1 * Math.sin(Date.now() * 0.015);
       targetCtx.globalAlpha = flicker;
 
-      // Bingkai hologram futuristik
       const boxW = Math.min(width * 0.88, 1080);
       const boxH = 155;
       const gradBg = targetCtx.createLinearGradient(-boxW / 2, -boxH / 2, boxW / 2, boxH / 2);
@@ -344,17 +380,14 @@
       targetCtx.fill();
       targetCtx.stroke();
 
-      // Teks Tunggal Besar: ASSALAMUALAIKUM TEKNIK
       const fontSize = Math.min(width / 13.5, 72);
       targetCtx.font = `900 ${fontSize}px "Segoe UI", sans-serif`;
       targetCtx.textAlign = 'center';
       targetCtx.textBaseline = 'middle';
 
-      // Ekstrusi 3D
       targetCtx.fillStyle = '#0369a1';
       targetCtx.fillText('ASSALAMUALAIKUM TEKNIK', 5, 5);
 
-      // Warna utama glossy
       const textGrad = targetCtx.createLinearGradient(-boxW / 2, -30, boxW / 2, 30);
       textGrad.addColorStop(0, '#bae6fd');
       textGrad.addColorStop((Math.sin(shinePhase) + 1) / 2, '#ffffff');
@@ -368,14 +401,16 @@
     function drawSingle3DGlossyLogo(targetCtx, logoObj, centerX, centerY, size, angle, glowColor) {
       if (!logoObj.ready) return;
 
-      const scaleX = Math.cos(angle);
+      const cosA = Math.cos(angle);
+      // Gunakan nilai absolut untuk lebar proyeksi 3D agar tulisan logo TIDAK PERNAH terbalik mirror!
+      const widthScale = Math.max(0.05, Math.abs(cosA));
       const flicker = 0.92 + 0.08 * Math.sin(Date.now() * 0.018 + centerX);
 
       targetCtx.save();
       targetCtx.translate(centerX, centerY);
       targetCtx.globalAlpha = flicker;
 
-      // Pedestal / Cincin Hologram di bawah masing-masing logo
+      // Pedestal / Cincin Hologram
       targetCtx.save();
       targetCtx.translate(0, size * 0.54);
       targetCtx.scale(1, 0.26);
@@ -388,14 +423,15 @@
       targetCtx.stroke();
       targetCtx.restore();
 
-      // Transformasi rotasi 3D
-      targetCtx.scale(scaleX === 0 ? 0.01 : scaleX, 1);
+      // Rotasi perspektif 3D dengan teks tetap terbaca normal
+      targetCtx.scale(widthScale, 1);
 
-      // 1. Efek ketebalan koin 3D (extruded layer belakang)
+      // 1. Efek ketebalan koin 3D
       const depth = 14;
+      const sideSign = cosA >= 0 ? -1 : 1;
       for (let d = depth; d > 0; d -= 3) {
         targetCtx.save();
-        targetCtx.translate(scaleX >= 0 ? -d : d, 0);
+        targetCtx.translate(sideSign * d, 0);
         targetCtx.filter = 'brightness(0.45)';
         targetCtx.drawImage(logoObj.canvas, -size / 2, -size / 2, size, size);
         targetCtx.restore();
@@ -406,7 +442,7 @@
       targetCtx.shadowBlur = 32;
       targetCtx.drawImage(logoObj.canvas, -size / 2, -size / 2, size, size);
 
-      // 3. Kilatan Glossy menyapu permukaan logo
+      // 3. Kilatan Glossy menyapu permukaan
       targetCtx.save();
       targetCtx.globalCompositeOperation = 'source-atop';
       const shinePos = ((shinePhase * 1.4) % 2.4) - 1.2;
@@ -416,7 +452,7 @@
       );
       glossyGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
       glossyGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.18)');
-      glossyGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.78)');
+      glossyGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.8)');
       glossyGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.18)');
       glossyGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
@@ -430,28 +466,18 @@
     function drawThree3DLogos(targetCtx) {
       logosRevealScale += (1 - logosRevealScale) * 0.26;
 
-      // SEMUA LOGO DIPERBESAR SECARA SERAGAM agar memenuhi background di belakang orang!
       const logoSize = Math.min(width * 0.34, height * 0.62) * logosRevealScale;
-
       const yPos = height * 0.43;
 
-      // KIRI: UGM (Diperbesar)
       drawSingle3DGlossyLogo(targetCtx, logoUGM, width * 0.17, yPos, logoSize, spinAngle, '#fbbf24');
-
-      // TENGAH: LOGO SEKOLAH (Diperbesar, tepat di belakang kepala)
-      drawSingle3DGlossyLogo(targetCtx, logoSekolah, width * 0.50, yPos - 15, logoSize * 1.05, -spinAngle * 0.9, '#38bdf8');
-
-      // KANAN: ITB (Diperbesar)
+      drawSingle3DGlossyLogo(targetCtx, logoSekolah, width * 0.50, yPos - 25, logoSize * 1.05, -spinAngle * 0.9, '#38bdf8');
       drawSingle3DGlossyLogo(targetCtx, logoITB, width * 0.83, yPos, logoSize, spinAngle, '#38bdf8');
     }
 
-    // ==========================================
-    // INDIKATOR RESPON GESTUR TANGAN (FEEDBACK INSTAN)
-    // ==========================================
     function drawGestureFeedback() {
       if (!handInfo.active || handInfo.holdFrames <= 0) return;
 
-      const targetFrames = 8; // ~0.25 detik untuk trigger instan
+      const targetFrames = 8;
       const pct = Math.min(1, handInfo.holdFrames / targetFrames);
       const color = handInfo.gesture === 'PEACE' ? '#38bdf8' : '#f43f5e';
       const label = handInfo.gesture === 'PEACE' ? 'PEACE ✌️' : 'METAL 🤘';
@@ -473,9 +499,6 @@
       ctx.restore();
     }
 
-    // ==========================================
-    // GAMBAR PEMINDAIAN WAJAH (FACE SCAN HUD)
-    // ==========================================
     function drawFaceScanner(box, progress) {
       ctx.save();
 
@@ -529,9 +552,6 @@
       miniGuide.innerText = 'Arahkan wajah ke kamera...';
     }
 
-    // ==========================================
-    // LOOP RENDER UTAMA (HOLOGRAM DI BELAKANG ORANG)
-    // ==========================================
     function render() {
       if (personCanvas.width !== width || personCanvas.height !== height) {
         personCanvas.width = holoCanvas.width = width;
@@ -543,7 +563,7 @@
         spinAngle += 0.032;
       }
 
-      // 1. GAMBAR BACKGROUND KAMERA FULL-SCREEN (MIRROR)
+      // 1. BACKGROUND KAMERA FULL-SCREEN
       ctx.save();
       ctx.translate(width, 0);
       ctx.scale(-1, 1);
@@ -557,7 +577,7 @@
       }
       ctx.restore();
 
-      // 2. GAMBAR ELEMEN HOLOGRAM KE HOLOCANVAS
+      // 2. LAYER HOLOGRAM
       holoCtx.clearRect(0, 0, width, height);
       if (appState === 'GREETING_HOLO') {
         drawSparkles(holoCtx);
@@ -566,18 +586,15 @@
         drawSparkles(holoCtx);
         drawThree3DLogos(holoCtx);
       }
-
-      // Tempelkan Hologram di atas background
       ctx.drawImage(holoCanvas, 0, 0);
 
-      // 3. POTONG & TEMPELKAN ORANG (KEPALA & BADAN) DI DEPAN HOLOGRAM!
+      // 3. LAYER ORANG DI DEPAN HOLOGRAM
       if (latestSegMask && videoElement.readyState >= 2 && appState !== 'FACE_SCAN') {
         personCtx.save();
         personCtx.clearRect(0, 0, width, height);
         personCtx.translate(width, 0);
         personCtx.scale(-1, 1);
 
-        // Soften tepi potongan badan agar menyatu mulus dengan hologram di belakang
         personCtx.filter = 'blur(2px)';
         personCtx.drawImage(latestSegMask, 0, 0, width, height);
         personCtx.filter = 'none';
@@ -586,11 +603,10 @@
         personCtx.drawImage(videoElement, 0, 0, width, height);
         personCtx.restore();
 
-        // Gambar orang di layer paling depan sehingga seluruh logo & teks berada DI BELAKANG ORANG!
         ctx.drawImage(personCanvas, 0, 0);
       }
 
-      // 4. LOGIKA FASE DETEKSI & TRANSISI CEPAT
+      // 4. LOGIKA TRANSISI
       if (appState === 'FACE_SCAN') {
         if (faceBox) {
           scanProgress = Math.min(100, scanProgress + 2.0);
